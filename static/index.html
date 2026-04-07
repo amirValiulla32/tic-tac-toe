@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tic-Tac-Toe AI — Minimax with Alpha-Beta Pruning</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --border: #334155;
+            --text: #e2e8f0;
+            --text-muted: #94a3b8;
+            --accent: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.3);
+            --x-color: #f472b6;
+            --o-color: #34d399;
+            --win-color: #fbbf24;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            padding: 2rem 1rem 1rem;
+        }
+
+        header h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--x-color), var(--accent), var(--o-color));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        header p {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            margin-top: 0.25rem;
+        }
+
+        .container {
+            display: flex;
+            gap: 2rem;
+            padding: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 1000px;
+            width: 100%;
+        }
+
+        .game-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .controls button, .controls select {
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+
+        .controls button:hover, .controls select:hover {
+            border-color: var(--accent);
+            box-shadow: 0 0 8px var(--accent-glow);
+        }
+
+        .controls select {
+            appearance: none;
+            padding-right: 2rem;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2394a3b8' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.7rem center;
+        }
+
+        .btn-primary {
+            background: var(--accent) !important;
+            border-color: var(--accent) !important;
+            font-weight: 600;
+        }
+
+        .btn-primary:hover {
+            background: #2563eb !important;
+        }
+
+        /* Status */
+        .status {
+            font-size: 1.1rem;
+            font-weight: 600;
+            min-height: 1.5rem;
+        }
+
+        .status.x-turn { color: var(--x-color); }
+        .status.o-turn { color: var(--o-color); }
+        .status.win { color: var(--win-color); }
+        .status.draw { color: var(--text-muted); }
+
+        /* Board */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            padding: 6px;
+            background: var(--border);
+            border-radius: 12px;
+            width: 320px;
+            height: 320px;
+        }
+
+        .cell {
+            background: var(--surface);
+            border: none;
+            border-radius: 8px;
+            font-size: 3rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+            position: relative;
+        }
+
+        .cell:hover:not(.taken):not(.game-over) {
+            background: #263348;
+            transform: scale(1.03);
+        }
+
+        .cell.taken { cursor: default; }
+        .cell.game-over { cursor: default; }
+
+        .cell.x { color: var(--x-color); }
+        .cell.o { color: var(--o-color); }
+
+        .cell.winning {
+            animation: pulse 0.6s ease-in-out infinite alternate;
+            box-shadow: 0 0 16px var(--win-color);
+        }
+
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); }
+        }
+
+        .cell .hint {
+            position: absolute;
+            bottom: 4px;
+            right: 6px;
+            font-size: 0.6rem;
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+
+        /* Stats Panel */
+        .stats-panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.25rem;
+            min-width: 280px;
+            max-width: 340px;
+        }
+
+        .stats-panel h3 {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.75rem;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.4rem 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.85rem;
+        }
+
+        .stat-row:last-child { border-bottom: none; }
+        .stat-label { color: var(--text-muted); }
+        .stat-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+        .stat-value.highlight { color: var(--accent); }
+
+        /* Score */
+        .scoreboard {
+            display: flex;
+            gap: 1.5rem;
+            justify-content: center;
+        }
+
+        .score-item {
+            text-align: center;
+        }
+
+        .score-item .label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .score-item .value {
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+
+        .score-item.x .value { color: var(--x-color); }
+        .score-item.o .value { color: var(--o-color); }
+        .score-item.draw .value { color: var(--text-muted); }
+
+        /* Analysis panel */
+        .analysis-bar {
+            display: flex;
+            gap: 4px;
+            margin-top: 0.5rem;
+        }
+
+        .analysis-cell {
+            flex: 1;
+            height: 24px;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.6rem;
+            font-weight: 600;
+        }
+
+        .analysis-cell.win { background: rgba(52, 211, 153, 0.3); color: var(--o-color); }
+        .analysis-cell.lose { background: rgba(244, 114, 182, 0.3); color: var(--x-color); }
+        .analysis-cell.draw-cell { background: rgba(148, 163, 184, 0.2); color: var(--text-muted); }
+
+        /* Benchmark */
+        .benchmark-section {
+            width: 100%;
+            max-width: 900px;
+            padding: 1rem;
+        }
+
+        .benchmark-section h2 {
+            text-align: center;
+            margin-bottom: 1rem;
+            font-size: 1.2rem;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--surface);
+            border-radius: 12px;
+            overflow: hidden;
+            font-size: 0.8rem;
+        }
+
+        th, td {
+            padding: 0.6rem 0.8rem;
+            text-align: center;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background: #263348;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-size: 0.7rem;
+            letter-spacing: 0.05em;
+        }
+
+        td { font-variant-numeric: tabular-nums; }
+
+        .loading {
+            display: none;
+            color: var(--accent);
+            text-align: center;
+            padding: 2rem;
+        }
+
+        .loading.active { display: block; }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+            margin-right: 0.5rem;
+            vertical-align: middle;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 0;
+            margin-bottom: 1rem;
+            background: var(--surface);
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+
+        .tab-btn {
+            flex: 1;
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            padding: 0.6rem 1rem;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            background: var(--accent);
+            color: white;
+            font-weight: 600;
+        }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        footer {
+            text-align: center;
+            padding: 2rem 1rem;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Tic-Tac-Toe AI</h1>
+        <p>Minimax Search with Alpha-Beta Pruning</p>
+    </header>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('play')">Play</button>
+        <button class="tab-btn" onclick="switchTab('benchmark')">Benchmark</button>
+    </div>
+
+    <div id="tab-play" class="tab-content active">
+        <div class="container">
+            <div class="game-panel">
+                <div class="controls">
+                    <select id="difficulty" onchange="resetGame()">
+                        <option value="easy">Easy (Random)</option>
+                        <option value="medium">Medium (Depth-2)</option>
+                        <option value="hard" selected>Hard (Optimal)</option>
+                    </select>
+                    <select id="player-side">
+                        <option value="X" selected>Play as X (first)</option>
+                        <option value="O">Play as O (second)</option>
+                    </select>
+                    <button class="btn-primary" onclick="resetGame()">New Game</button>
+                    <button onclick="toggleAnalysis()">Toggle Hints</button>
+                </div>
+
+                <div class="status" id="status">Your turn (X)</div>
+
+                <div class="board" id="board"></div>
+
+                <div class="scoreboard">
+                    <div class="score-item x">
+                        <div class="label">X Wins</div>
+                        <div class="value" id="score-x">0</div>
+                    </div>
+                    <div class="score-item draw">
+                        <div class="label">Draws</div>
+                        <div class="value" id="score-draw">0</div>
+                    </div>
+                    <div class="score-item o">
+                        <div class="label">O Wins</div>
+                        <div class="value" id="score-o">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stats-panel">
+                <h3>Last AI Move Stats</h3>
+                <div class="stat-row">
+                    <span class="stat-label">Nodes Explored</span>
+                    <span class="stat-value highlight" id="stat-nodes">—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Branches Pruned</span>
+                    <span class="stat-value" id="stat-pruned">—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Max Depth</span>
+                    <span class="stat-value" id="stat-depth">—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Time (ms)</span>
+                    <span class="stat-value" id="stat-time">—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Difficulty</span>
+                    <span class="stat-value" id="stat-diff">—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Algorithm</span>
+                    <span class="stat-value" id="stat-algo">—</span>
+                </div>
+
+                <h3 style="margin-top:1rem">Move Analysis</h3>
+                <div id="analysis-container">
+                    <p style="font-size:0.8rem;color:var(--text-muted)">Click "Toggle Hints" to see move evaluations</p>
+                </div>
+
+                <h3 style="margin-top:1rem">Game Log</h3>
+                <div id="game-log" style="max-height:150px;overflow-y:auto;font-size:0.8rem;color:var(--text-muted)"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-benchmark" class="tab-content">
+        <div class="benchmark-section">
+            <h2>AI vs AI Benchmark</h2>
+            <div class="controls" style="justify-content:center;margin-bottom:1rem">
+                <select id="bench-games">
+                    <option value="20">20 games</option>
+                    <option value="50" selected>50 games</option>
+                    <option value="100">100 games</option>
+                </select>
+                <button class="btn-primary" onclick="runBenchmark()">Run Benchmark</button>
+            </div>
+            <div class="loading" id="bench-loading">
+                <span class="spinner"></span> Running AI vs AI games...
+            </div>
+            <div id="bench-results"></div>
+        </div>
+    </div>
+
+    <footer>
+        CPSC 481 — Artificial Intelligence | Minimax with Alpha-Beta Pruning
+    </footer>
+
+    <script>
+        // Game state
+        let board = Array.from({length: 3}, () => Array(3).fill(null));
+        let gameOver = false;
+        let showAnalysis = false;
+        let scores = { X: 0, O: 0, draw: 0 };
+        let moveNum = 0;
+
+        const boardEl = document.getElementById("board");
+        const statusEl = document.getElementById("status");
+
+        function getPlayerSide() {
+            return document.getElementById("player-side").value;
+        }
+
+        function getAISide() {
+            return getPlayerSide() === "X" ? "O" : "X";
+        }
+
+        function currentPlayer() {
+            let xCount = board.flat().filter(c => c === "X").length;
+            let oCount = board.flat().filter(c => c === "O").length;
+            return xCount <= oCount ? "X" : "O";
+        }
+
+        function renderBoard() {
+            boardEl.innerHTML = "";
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 3; c++) {
+                    const cell = document.createElement("button");
+                    cell.className = "cell";
+                    if (board[r][c]) {
+                        cell.classList.add("taken", board[r][c].toLowerCase());
+                        cell.textContent = board[r][c];
+                    }
+                    if (gameOver) cell.classList.add("game-over");
+                    cell.addEventListener("click", () => handleClick(r, c));
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function updateStatus(text, cls) {
+            statusEl.textContent = text;
+            statusEl.className = "status " + (cls || "");
+        }
+
+        function addLog(msg) {
+            const log = document.getElementById("game-log");
+            const div = document.createElement("div");
+            div.textContent = msg;
+            log.prepend(div);
+        }
+
+        async function handleClick(r, c) {
+            if (gameOver || board[r][c] || currentPlayer() !== getPlayerSide()) return;
+
+            board[r][c] = getPlayerSide();
+            moveNum++;
+            addLog(`Move ${moveNum}: Player ${getPlayerSide()} → (${r},${c})`);
+            renderBoard();
+
+            if (checkEnd()) return;
+
+            updateStatus("AI is thinking...", "o-turn");
+            await makeAIMove();
+        }
+
+        async function makeAIMove() {
+            const difficulty = document.getElementById("difficulty").value;
+            try {
+                const res = await fetch("/api/move", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ board, difficulty })
+                });
+                const data = await res.json();
+
+                if (data.move) {
+                    const [r, c] = data.move;
+                    board[r][c] = getAISide();
+                    moveNum++;
+                    addLog(`Move ${moveNum}: AI (${getAISide()}) → (${r},${c}) [${data.stats.nodes_explored} nodes, ${data.stats.elapsed_ms}ms]`);
+                }
+
+                // Update stats display
+                updateStats(data.stats, difficulty);
+                renderBoard();
+
+                if (data.game_over || checkEnd()) {
+                    highlightWinner();
+                    return;
+                }
+
+                updateStatus(`Your turn (${getPlayerSide()})`, getPlayerSide() === "X" ? "x-turn" : "o-turn");
+
+                if (showAnalysis) fetchAnalysis();
+            } catch (e) {
+                updateStatus("Error communicating with server", "");
+            }
+        }
+
+        function updateStats(stats, difficulty) {
+            if (!stats || !stats.nodes_explored) return;
+            document.getElementById("stat-nodes").textContent = stats.nodes_explored.toLocaleString();
+            document.getElementById("stat-pruned").textContent = stats.pruned_branches.toLocaleString();
+            document.getElementById("stat-depth").textContent = stats.max_depth_reached;
+            document.getElementById("stat-time").textContent = stats.elapsed_ms;
+            document.getElementById("stat-diff").textContent = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
+
+            const algoMap = {
+                easy: "Random Selection",
+                medium: "Depth-Limited Minimax (d=2)",
+                hard: "Minimax + Alpha-Beta"
+            };
+            document.getElementById("stat-algo").textContent = algoMap[difficulty];
+        }
+
+        function checkEnd() {
+            // Check winner
+            const lines = [];
+            for (let i = 0; i < 3; i++) {
+                lines.push([[i,0],[i,1],[i,2]]);
+                lines.push([[0,i],[1,i],[2,i]]);
+            }
+            lines.push([[0,0],[1,1],[2,2]]);
+            lines.push([[0,2],[1,1],[2,0]]);
+
+            for (const line of lines) {
+                const vals = line.map(([r,c]) => board[r][c]);
+                if (vals[0] && vals[0] === vals[1] && vals[1] === vals[2]) {
+                    gameOver = true;
+                    scores[vals[0]]++;
+                    updateScores();
+                    updateStatus(`${vals[0]} wins!`, "win");
+                    // Highlight winning cells
+                    const cells = boardEl.querySelectorAll(".cell");
+                    for (const [r,c] of line) {
+                        cells[r * 3 + c].classList.add("winning");
+                    }
+                    return true;
+                }
+            }
+
+            if (board.flat().every(c => c !== null)) {
+                gameOver = true;
+                scores.draw++;
+                updateScores();
+                updateStatus("Draw!", "draw");
+                return true;
+            }
+
+            return false;
+        }
+
+        function highlightWinner() {
+            // Already handled in checkEnd
+        }
+
+        function updateScores() {
+            document.getElementById("score-x").textContent = scores.X;
+            document.getElementById("score-o").textContent = scores.O;
+            document.getElementById("score-draw").textContent = scores.draw;
+        }
+
+        function resetGame() {
+            board = Array.from({length: 3}, () => Array(3).fill(null));
+            gameOver = false;
+            moveNum = 0;
+            document.getElementById("game-log").innerHTML = "";
+            document.getElementById("analysis-container").innerHTML =
+                '<p style="font-size:0.8rem;color:var(--text-muted)">Click "Toggle Hints" to see move evaluations</p>';
+            renderBoard();
+            updateStatus(`Your turn (${getPlayerSide()})`, getPlayerSide() === "X" ? "x-turn" : "o-turn");
+
+            // If player is O, AI goes first
+            if (getPlayerSide() === "O") {
+                updateStatus("AI is thinking...", "x-turn");
+                setTimeout(() => makeAIMove(), 200);
+            }
+        }
+
+        function toggleAnalysis() {
+            showAnalysis = !showAnalysis;
+            if (showAnalysis && !gameOver) fetchAnalysis();
+            else {
+                document.getElementById("analysis-container").innerHTML =
+                    '<p style="font-size:0.8rem;color:var(--text-muted)">Hints disabled</p>';
+            }
+        }
+
+        async function fetchAnalysis() {
+            if (gameOver) return;
+            try {
+                const res = await fetch("/api/analyze", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ board })
+                });
+                const data = await res.json();
+
+                if (data.analysis && data.analysis.length > 0) {
+                    let html = '<div class="analysis-bar">';
+                    for (const m of data.analysis) {
+                        const cls = m.label === "Win" ? "win" : m.label === "Lose" ? "lose" : "draw-cell";
+                        html += `<div class="analysis-cell ${cls}" title="(${m.move[0]},${m.move[1]}): ${m.label} — ${m.nodes} nodes">${m.move[0]},${m.move[1]}</div>`;
+                    }
+                    html += '</div>';
+                    html += `<p style="font-size:0.7rem;color:var(--text-muted);margin-top:4px">
+                        Green=Win  Gray=Draw  Red=Lose (from ${data.current_player}'s perspective)</p>`;
+                    document.getElementById("analysis-container").innerHTML = html;
+
+                    // Show hints on board
+                    if (showAnalysis) {
+                        const cells = boardEl.querySelectorAll(".cell");
+                        for (const m of data.analysis) {
+                            const idx = m.move[0] * 3 + m.move[1];
+                            const hint = document.createElement("span");
+                            hint.className = "hint";
+                            hint.textContent = m.label[0];
+                            cells[idx].appendChild(hint);
+                        }
+                    }
+                }
+            } catch (e) { /* ignore */ }
+        }
+
+        // Benchmark
+        async function runBenchmark() {
+            const numGames = parseInt(document.getElementById("bench-games").value);
+            document.getElementById("bench-loading").classList.add("active");
+            document.getElementById("bench-results").innerHTML = "";
+
+            try {
+                const res = await fetch("/api/benchmark", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ num_games: numGames })
+                });
+                const data = await res.json();
+
+                let html = `<table>
+                    <thead>
+                        <tr>
+                            <th>X (Difficulty)</th>
+                            <th>O (Difficulty)</th>
+                            <th>X Win%</th>
+                            <th>O Win%</th>
+                            <th>Draw%</th>
+                            <th>Avg Nodes/Game</th>
+                            <th>Avg Time/Game (ms)</th>
+                        </tr>
+                    </thead>
+                    <tbody>`;
+
+                for (const [key, r] of Object.entries(data)) {
+                    html += `<tr>
+                        <td>${r.x_difficulty}</td>
+                        <td>${r.o_difficulty}</td>
+                        <td>${r.x_win_rate}%</td>
+                        <td>${r.o_win_rate}%</td>
+                        <td>${r.draw_rate}%</td>
+                        <td>${r.avg_nodes_per_game.toLocaleString()}</td>
+                        <td>${r.avg_time_per_game_ms}</td>
+                    </tr>`;
+                }
+
+                html += "</tbody></table>";
+                document.getElementById("bench-results").innerHTML = html;
+            } catch (e) {
+                document.getElementById("bench-results").innerHTML = "<p>Benchmark failed. Is the server running?</p>";
+            }
+
+            document.getElementById("bench-loading").classList.remove("active");
+        }
+
+        // Tabs
+        function switchTab(name) {
+            document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+            document.querySelectorAll(".tab-content").forEach(t => t.classList.remove("active"));
+            document.getElementById("tab-" + name).classList.add("active");
+            event.target.classList.add("active");
+        }
+
+        // Init
+        renderBoard();
+    </script>
+</body>
+</html>
